@@ -1,16 +1,16 @@
 # ---------------------------------------------------------------------
-# PARTE 1: FUNCIONES MATEMATICAS
+# PARTE 1: FUNCIONES MATEMÁTICAS
 # ---------------------------------------------------------------------
 
 def sumar_filas(matriz):
-    """Suma cada fila de una matriz productos x dias."""
+    """Suma cada fila de una matriz productos x días."""
     return [sum(fila) for fila in matriz]
 
 
 def calcular_existencias_finales(iniciales, ventas, reposiciones):
-    """Calcula Mf = Mi - Mv + Mr termino a termino."""
+    """Calcula Mf = Mi - Mv + Mr término a término."""
     if not (len(iniciales) == len(ventas) == len(reposiciones)):
-        raise ValueError("Los tres vectores deben tener la misma dimension.")
+        raise ValueError("Los tres vectores deben tener la misma dimensión.")
     return [
         inicial - venta + reposicion
         for inicial, venta, reposicion in zip(iniciales, ventas, reposiciones)
@@ -18,14 +18,14 @@ def calcular_existencias_finales(iniciales, ventas, reposiciones):
 
 
 def consumo_promedio(ventas_acumuladas, dias):
-    """Calcula c = ventas acumuladas / numero de dias."""
+    """Calcula c = ventas acumuladas / número de días."""
     if dias <= 0:
-        raise ValueError("El numero de dias debe ser mayor que cero.")
+        raise ValueError("El número de días debe ser mayor que cero.")
     return ventas_acumuladas / dias
 
 
 def inventario_en_el_tiempo(inventario_inicial, consumo, tiempo):
-    """Funcion afin decreciente I(t) = I0 - c*t."""
+    """Función afín decreciente I(t) = I0 - c*t."""
     return inventario_inicial - consumo * tiempo
 
 
@@ -45,7 +45,7 @@ def dias_hasta_agotarse(inventario, consumo):
 
 def clasificar_estado(inventario, stock_minimo, dias_minimo):
     if inventario <= stock_minimo:
-        return "ALERTA CRITICA"
+        return "ALERTA CRÍTICA"
     if dias_minimo is not None and dias_minimo <= 2:
         return "ALERTA PREVENTIVA"
     return "Normal"
@@ -53,7 +53,7 @@ def clasificar_estado(inventario, stock_minimo, dias_minimo):
 
 def analizar_periodo(iniciales, stocks_minimos, stocks_optimos,
                      ventas, reposiciones, dias):
-    """Calcula todos los resultados del periodo, un diccionario por producto."""
+    """Calcula todos los resultados del período, un diccionario por producto."""
     vendidas = sumar_filas(ventas)
     recibidas = sumar_filas(reposiciones)
     finales = calcular_existencias_finales(iniciales, vendidas, recibidas)
@@ -85,11 +85,11 @@ def pedir_entero(mensaje, minimo=0):
         try:
             valor = int(input(mensaje).strip())
             if valor < minimo:
-                print(f"Debe ingresar un entero mayor o igual a {minimo}.")
+                print(f"Debe ingresar un número entero mayor o igual a {minimo}.")
                 continue
             return valor
         except ValueError:
-            print("Ingrese solo numeros enteros.")
+            print("Ingrese solo números enteros.")
 
 
 def pedir_texto(mensaje):
@@ -97,25 +97,25 @@ def pedir_texto(mensaje):
         texto = input(mensaje).strip()
         if texto:
             return texto
-        print("Este dato no puede quedar vacio.")
+        print("Este dato no puede quedar vacío.")
 
 
 def ingresar_productos():
     print("\n=== REGISTRO DE PRODUCTOS ===")
-    cantidad = pedir_entero("Cuantos productos desea registrar? ", 1)
+    cantidad = pedir_entero("¿Cuántos productos desea registrar? ", 1)
     codigos, nombres, iniciales = [], [], []
     stocks_minimos, stocks_optimos = [], []
 
     for indice in range(cantidad):
         print(f"\n--- Producto {indice + 1} de {cantidad} ---")
-        codigos.append(pedir_texto("Codigo (ej: P01): ").upper())
-        nombres.append(pedir_texto("Nombre (ej: Arroz 1kg): "))
+        codigos.append(pedir_texto("Código (ej.: P01): ").upper())
+        nombres.append(pedir_texto("Nombre (ej.: Arroz 1kg): "))
         iniciales.append(pedir_entero("Cantidad inicial en bodega: "))
-        minimo = pedir_entero("Stock minimo de seguridad: ")
+        minimo = pedir_entero("Stock mínimo de seguridad: ")
         stocks_minimos.append(minimo)
         stocks_optimos.append(
             pedir_entero(
-                "Stock optimo (debe ser mayor que el minimo): ",
+                "Stock óptimo (debe ser mayor que el mínimo): ",
                 minimo=minimo + 1,
             )
         )
@@ -129,7 +129,7 @@ def ingresar_movimientos(nombres, dias):
 
     print("\n=== REGISTRO DIARIO ===")
     for dia in range(dias):
-        print(f"\n--- Dia {dia + 1} de {dias} ---")
+        print(f"\n--- Día {dia + 1} de {dias} ---")
         for indice, nombre in enumerate(nombres):
             ventas[indice][dia] = pedir_entero(f"{nombre} - unidades vendidas: ")
             reposiciones[indice][dia] = pedir_entero(
@@ -139,13 +139,13 @@ def ingresar_movimientos(nombres, dias):
 
 
 # ---------------------------------------------------------------------
-# PARTE 3: PRESENTACION CONSOLA
+# PARTE 3: PRESENTACIÓN EN CONSOLA
 # ---------------------------------------------------------------------
 
 def mostrar_matriz(titulo, matriz, nombres, dias):
     print(f"\n{titulo}")
     encabezado = f"{'Producto':<16}" + "".join(
-        f"{'Dia ' + str(dia + 1):>8}" for dia in range(dias)
+        f"{'Día ' + str(dia + 1):>8}" for dia in range(dias)
     )
     print(encabezado)
     for indice, nombre in enumerate(nombres):
@@ -164,9 +164,9 @@ def mostrar_resultados(
     existencias_finales,
     estados,
 ):
-    print("\n=== TABLA RESUMEN DEL PERIODO ===")
+    print("\n=== TABLA RESUMEN DEL PERÍODO ===")
     print(
-        f"{'Codigo':<8}{'Producto':<16}{'Inicial':>8}{'Ventas':>8}"
+        f"{'Código':<8}{'Producto':<16}{'Inicial':>8}{'Ventas':>8}"
         f"{'Repos.':>8}{'Final':>8}  Estado"
     )
     for indice, codigo in enumerate(codigos):
@@ -197,29 +197,29 @@ def procesar_periodo(codigos, nombres, iniciales, stocks_minimos,
     mayor = max(vendidas) if vendidas else 0
     if mayor > 0:
         indice = vendidas.index(mayor)
-        print(f"Producto mas vendido: {nombres[indice]} ({mayor} unidades)")
+        print(f"Producto más vendido: {nombres[indice]} ({mayor} unidades)")
 
     for indice, nombre in enumerate(nombres):
         r = res[indice]
         if r["estado"] == "Normal":
             continue
-        print(f"\n[{r['estado']} DE REPOSICION]")
+        print(f"\n[{r['estado']} DE REPOSICIÓN]")
         print(f"Producto: {codigos[indice]} - {nombre}")
         print(
             f"Stock actual: {r['final']} "
-            f"(nivel minimo: {stocks_minimos[indice]}), "
+            f"(nivel mínimo: {stocks_minimos[indice]}), "
             f"comprar {r['comprar']} unidades."
         )
         if r["dias_minimo"] is not None:
-            print(f"Dias hasta el minimo: {r['dias_minimo']:.2f}")
+            print(f"Días hasta el mínimo: {r['dias_minimo']:.2f}")
         if r["dias_agotamiento"] is not None:
-            print(f"Dias hasta agotamiento: {r['dias_agotamiento']:.2f}")
+            print(f"Días hasta el agotamiento: {r['dias_agotamiento']:.2f}")
 
-    print("\n=== PROYECCION I(t) = Mf - c*t (7 dias) ===")
+    print("\n=== PROYECCIÓN I(t) = Mf - c*t (7 días) ===")
     for indice, nombre in enumerate(nombres):
         valores = [
-            max(inventario_en_el_tiempo(existencias[indice],
-                                        res[indice]["consumo"], dia), 0)
+            round(max(inventario_en_el_tiempo(existencias[indice],
+                                              res[indice]["consumo"], dia), 0), 2)
             for dia in range(8)
         ]
         print(f"{nombre:<16}: {valores}")
@@ -233,7 +233,7 @@ def procesar_periodo(codigos, nombres, iniciales, stocks_minimos,
 
 def datos_demo():
     codigos = ["P01", "P02", "P03"]
-    nombres = ["Arroz 1kg", "Aceite 1L", "Azucar 1kg"]
+    nombres = ["Arroz 1kg", "Aceite 1L", "Azúcar 1kg"]
     iniciales = [50, 30, 20]
     stocks_minimos = [20, 25, 15]
     stocks_optimos = [60, 40, 30]
@@ -252,25 +252,25 @@ def datos_demo():
 
 def main():
     print("=" * 60)
-    print("PRISMASTOCK - Control y proyeccion de inventario")
+    print("PRISMASTOCK - Control y proyección de inventario")
     print("=" * 60)
-    print("1) Ejecutar demostracion")
+    print("1) Ejecutar demostración")
     print("2) Ingresar mis propios productos")
-    opcion = pedir_entero("Elija una opcion: ", 1)
+    opcion = pedir_entero("Elija una opción: ", 1)
     while opcion not in (1, 2):
-        opcion = pedir_entero("Opcion invalida. Elija 1 o 2: ", 1)
+        opcion = pedir_entero("Opción inválida. Elija 1 o 2: ", 1)
 
     if opcion == 1:
         datos = datos_demo()
         codigos, nombres, iniciales, stocks_minimos, stocks_optimos, ventas, reposiciones, dias = datos
     else:
         codigos, nombres, iniciales, stocks_minimos, stocks_optimos = ingresar_productos()
-        dias = pedir_entero("Cuantos dias tiene el periodo? ", 1)
+        dias = pedir_entero("¿Cuántos días tiene el período? ", 1)
         ventas, reposiciones = ingresar_movimientos(nombres, dias)
 
     periodo = 1
     while True:
-        print(f"\n{'=' * 60}\nRESULTADOS DEL PERIODO {periodo}\n{'=' * 60}")
+        print(f"\n{'=' * 60}\nRESULTADOS DEL PERÍODO {periodo}\n{'=' * 60}")
         iniciales = procesar_periodo(
             codigos,
             nombres,
@@ -282,12 +282,12 @@ def main():
             dias,
         )
         repetir = input(
-            "\nRegistrar otro periodo con este stock como inicial? (s/n): "
+            "\n¿Registrar otro período con este stock como inicial? (s/n): "
         ).strip().lower()
         if repetir != "s":
             break
         periodo += 1
-        dias = pedir_entero("Dias del nuevo periodo: ", 1)
+        dias = pedir_entero("Días del nuevo período: ", 1)
         ventas, reposiciones = ingresar_movimientos(nombres, dias)
 
     print("\nGracias por usar PrismaStock.")

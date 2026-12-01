@@ -39,7 +39,7 @@ class PrismaStockTests(unittest.TestCase):
         )
         self.assertEqual(
             clasificar_estado(15, 15, 0),
-            "ALERTA CRITICA",
+            "ALERTA CRÍTICA",
         )
 
     def test_reject_mismatched_vectors(self):
@@ -68,7 +68,7 @@ class PrismaStockTests(unittest.TestCase):
         self.assertEqual(resultados[0]["comprar"], 12)
         self.assertEqual(resultados[1]["estado"], "ALERTA PREVENTIVA")
         self.assertEqual(resultados[1]["comprar"], 13)
-        self.assertEqual(resultados[2]["estado"], "ALERTA CRITICA")
+        self.assertEqual(resultados[2]["estado"], "ALERTA CRÍTICA")
         self.assertEqual(resultados[2]["comprar"], 15)
 
 

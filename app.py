@@ -7,11 +7,11 @@ from prismastock import (
     inventario_en_el_tiempo,
 )
 
-CODE = "Codigo"
+CODE = "Código"
 INITIAL_STOCK = "Stock inicial"
-MINIMUM_STOCK = "Stock minimo"
-OPTIMAL_STOCK = "Stock optimo"
-DEMO_MODE = "Demostracion"
+MINIMUM_STOCK = "Stock mínimo"
+OPTIMAL_STOCK = "Stock óptimo"
+DEMO_MODE = "Demostración"
 
 st.set_page_config(
     page_title="PrismaStock | Inventario",
@@ -85,11 +85,11 @@ def demo_products():
 
 
 def movement_frame(product_names, days, values=None):
-    data = {f"Dia {day + 1}": [0] * len(product_names) for day in range(days)}
+    data = {f"Día {day + 1}": [0] * len(product_names) for day in range(days)}
     if values is not None:
         for product_index in range(len(product_names)):
             for day in range(days):
-                data[f"Dia {day + 1}"][product_index] = values[product_index][day]
+                data[f"Día {day + 1}"][product_index] = values[product_index][day]
     frame = pd.DataFrame(data)
     frame.insert(0, "Producto", product_names)
     return frame
@@ -116,12 +116,12 @@ def compute_results(products, sales, restocks, days, horizon):
                 "Ventas": r["vendidas"],
                 "Reposiciones": r["recibidas"],
                 "Stock actual": r["final"],
-                "Minimo": minimum[index],
-                "Consumo/dia": r["consumo"],
-                "Dias al minimo": r["dias_minimo"],
+                "Mínimo": minimum[index],
+                "Consumo/día": r["consumo"],
+                "Días al mínimo": r["dias_minimo"],
                 "Estado": r["estado"],
                 "Comprar": r["comprar"],
-                "Dias al agotamiento": r["dias_agotamiento"],
+                "Días al agotamiento": r["dias_agotamiento"],
             }
         )
 
@@ -133,7 +133,7 @@ def compute_results(products, sales, restocks, days, horizon):
             ]
             for i, r in enumerate(results)
         },
-        index=[f"Dia {day}" for day in range(horizon + 1)],
+        index=[f"Día {day}" for day in range(horizon + 1)],
     )
     return (
         pd.DataFrame(rows),
@@ -147,22 +147,22 @@ st.markdown(
     """
     <div class="brand">
       <h1>PrismaStock</h1>
-      <p>Control y proyeccion de inventario para pequenos negocios.</p>
+      <p>Control y proyección de inventario para pequeños negocios.</p>
     </div>
     """,
     unsafe_allow_html=True,
 )
 
 with st.sidebar:
-    st.header("Configuracion")
+    st.header("Configuración")
     mode = st.radio("Datos", [DEMO_MODE, "Mi inventario"])
     period_days = st.number_input(
-        "Dias del periodo",
+        "Días del período",
         min_value=1,
         max_value=365,
         value=5 if mode == DEMO_MODE else 7,
     )
-    horizon = st.slider("Dias a proyectar", 1, 30, 7)
+    horizon = st.slider("Días a proyectar", 1, 30, 7)
 
 is_demo = mode == DEMO_MODE
 if is_demo:
@@ -195,7 +195,7 @@ products = st.data_editor(
 )
 
 tab_summary, tab_movements, tab_projection = st.tabs(
-    ["Resumen", "Movimientos", "Proyeccion"]
+    ["Resumen", "Movimientos", "Proyección"]
 )
 
 valid_products = not products.empty
@@ -213,8 +213,8 @@ if valid_products:
 
 if not valid_products:
     st.warning(
-        "Complete el catalogo: codigos y nombres unicos, "
-        "y stock optimo mayor que el minimo."
+        "Complete el catálogo: códigos y nombres únicos, "
+        "y stock óptimo mayor que el mínimo."
     )
 else:
     product_names = products["Producto"].tolist()
@@ -245,7 +245,7 @@ else:
     st.session_state[restocks_key]["Producto"] = product_names
 
     with tab_movements:
-        st.subheader("Movimientos del periodo")
+        st.subheader("Movimientos del período")
         left, right = st.columns(2)
         with left:
             st.markdown("**Ventas**")
@@ -256,7 +256,7 @@ else:
                 column_config={
                     "Producto": st.column_config.TextColumn(disabled=True),
                     **{
-                        f"Dia {day + 1}": st.column_config.NumberColumn(
+                        f"Día {day + 1}": st.column_config.NumberColumn(
                             min_value=0, step=1
                         )
                         for day in range(day_count)
@@ -272,7 +272,7 @@ else:
                 column_config={
                     "Producto": st.column_config.TextColumn(disabled=True),
                     **{
-                        f"Dia {day + 1}": st.column_config.NumberColumn(
+                        f"Día {day + 1}": st.column_config.NumberColumn(
                             min_value=0, step=1
                         )
                         for day in range(day_count)
@@ -312,7 +312,7 @@ else:
                         "Ventas",
                         "Reposiciones",
                         "Stock actual",
-                        "Minimo",
+                        "Mínimo",
                         "Estado",
                     ]
                 ],
@@ -322,17 +322,17 @@ else:
 
             alerts = summary[summary["Estado"] != "Normal"]
             if alerts.empty:
-                st.success("Ningun producto requiere reposicion por ahora.")
+                st.success("Ningún producto requiere reposición por ahora.")
             else:
-                st.subheader("Atencion de reposicion")
+                st.subheader("Atención de reposición")
                 for _, item in alerts.iterrows():
                     message = (
                         f"{item[CODE]} - {item['Producto']}: "
                         f"{item['Stock actual']} unidades "
-                        f"(minimo {item['Minimo']}). "
+                        f"(mínimo {item['Mínimo']}). "
                         f"Comprar {item['Comprar']} unidades."
                     )
-                    if item["Estado"] == "ALERTA CRITICA":
+                    if item["Estado"] == "ALERTA CRÍTICA":
                         st.error(message)
                     else:
                         st.warning(message)

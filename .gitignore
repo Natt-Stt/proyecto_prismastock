@@ -1,0 +1,20 @@
+# Python
+__pycache__/
+*.pyc
+
+# Entorno virtual (se vuelve a crear con: pip install -r requirements.txt)
+.venv/
+venv/
+
+# Secretos (por si algún día se usan)
+.env
+.streamlit/secrets.toml
+
+# Archivos temporales de Office y de Windows
+~$*
+Thumbs.db
+desktop.ini
+
+# Configuración de editores
+.vscode/
+.idea/
