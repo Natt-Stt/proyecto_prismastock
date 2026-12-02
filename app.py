@@ -1,6 +1,7 @@
 import pandas as pd
 import streamlit as st
 
+from database import cargar_productos, guardar_productos, initialize_database
 from prismastock import (
     analizar_periodo,
     datos_demo,
@@ -12,6 +13,8 @@ INITIAL_STOCK = "Stock inicial"
 MINIMUM_STOCK = "Stock mínimo"
 OPTIMAL_STOCK = "Stock óptimo"
 DEMO_MODE = "Demostración"
+
+initialize_database()
 
 st.set_page_config(
     page_title="PrismaStock | Inventario",
@@ -168,17 +171,23 @@ is_demo = mode == DEMO_MODE
 if is_demo:
     default_products = demo_products()
 else:
+    saved_products = cargar_productos()
     default_products = pd.DataFrame(
-        [
-            {
-                CODE: "P01",
-                "Producto": "Producto nuevo",
-                INITIAL_STOCK: 0,
-                MINIMUM_STOCK: 0,
-                OPTIMAL_STOCK: 1,
-            }
-        ]
+        saved_products,
+        columns=[CODE, "Producto", INITIAL_STOCK, MINIMUM_STOCK, OPTIMAL_STOCK],
     )
+    if default_products.empty:
+        default_products = pd.DataFrame(
+            [
+                {
+                    CODE: "P01",
+                    "Producto": "Producto nuevo",
+                    INITIAL_STOCK: 0,
+                    MINIMUM_STOCK: 0,
+                    OPTIMAL_STOCK: 1,
+                }
+            ]
+        )
 
 products = st.data_editor(
     default_products,
@@ -217,6 +226,22 @@ if not valid_products:
         "y stock óptimo mayor que el mínimo."
     )
 else:
+    if not is_demo and st.button("Guardar catálogo en SQLite"):
+        product_rows = [
+            (
+                str(row[CODE]),
+                str(row["Producto"]),
+                int(row[INITIAL_STOCK]),
+                int(row[MINIMUM_STOCK]),
+                int(row[OPTIMAL_STOCK]),
+            )
+            for _, row in products.iterrows()
+        ]
+        guardar_productos(product_rows)
+        st.success(
+            "Catálogo guardado. Se cargará la próxima vez que abras tu inventario."
+        )
+
     product_names = products["Producto"].tolist()
     day_count = int(period_days)
     demo_data = datos_demo() if is_demo else None

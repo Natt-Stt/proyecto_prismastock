@@ -1,6 +1,7 @@
 # Python
 __pycache__/
 *.pyc
+prismastock.db
 
 # Entorno virtual (se vuelve a crear con: pip install -r requirements.txt)
 .venv/
