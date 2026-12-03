@@ -1,17 +1,23 @@
+import hashlib
+
 import pandas as pd
 import streamlit as st
 
 from database import cargar_productos, guardar_productos, initialize_database
+from exportar import resumen_excel
 from prismastock import (
+    ajustar_movimientos,
     analizar_periodo,
     datos_demo,
     inventario_en_el_tiempo,
+    primer_dia_sin_stock,
 )
 
 CODE = "Código"
 INITIAL_STOCK = "Stock inicial"
 MINIMUM_STOCK = "Stock mínimo"
 OPTIMAL_STOCK = "Stock óptimo"
+STOCK_COLUMNS = [INITIAL_STOCK, MINIMUM_STOCK, OPTIMAL_STOCK]
 DEMO_MODE = "Demostración"
 
 initialize_database()
@@ -87,25 +93,27 @@ def demo_products():
     )
 
 
-def movement_frame(product_names, days, values=None):
-    data = {f"Día {day + 1}": [0] * len(product_names) for day in range(days)}
-    if values is not None:
-        for product_index in range(len(product_names)):
-            for day in range(days):
-                data[f"Día {day + 1}"][product_index] = values[product_index][day]
-    frame = pd.DataFrame(data)
+def movement_frame(product_names, values):
+    days = len(values[0]) if values else 0
+    data = {
+        f"Día {day + 1}": [row[day] for row in values] for day in range(days)
+    }
+    frame = pd.DataFrame(data, index=range(len(product_names)))
     frame.insert(0, "Producto", product_names)
     return frame
 
 
-def compute_results(products, sales, restocks, days, horizon):
+def movement_values(frame):
+    """Valores de un editor de movimientos; una celda vacía cuenta como 0."""
+    return frame.drop(columns="Producto").apply(pd.to_numeric, errors="coerce").fillna(0)
+
+
+def compute_results(products, sales_matrix, restock_matrix, days, horizon):
     initial = products[INITIAL_STOCK].astype(int).tolist()
     minimum = products[MINIMUM_STOCK].astype(int).tolist()
     optimal = products[OPTIMAL_STOCK].astype(int).tolist()
     codes = products[CODE].astype(str).tolist()
     names = products["Producto"].astype(str).tolist()
-    sales_matrix = sales.drop(columns="Producto").astype(int).values.tolist()
-    restock_matrix = restocks.drop(columns="Producto").astype(int).values.tolist()
 
     results = analizar_periodo(initial, minimum, optimal,
                                sales_matrix, restock_matrix, days)
@@ -209,21 +217,29 @@ tab_summary, tab_movements, tab_projection = st.tabs(
 
 valid_products = not products.empty
 if valid_products:
-    products = products.dropna(subset=[CODE, "Producto"]).copy()
-    products[CODE] = products[CODE].astype(str).str.strip().str.upper()
-    products["Producto"] = products["Producto"].astype(str).str.strip()
-    valid_products = (
+    # Las filas totalmente vacías se ignoran; las incompletas invalidan el catálogo.
+    products = products.dropna(how="all").copy()
+    products[CODE] = products[CODE].fillna("").astype(str).str.strip().str.upper()
+    products["Producto"] = products["Producto"].fillna("").astype(str).str.strip()
+    stocks = products[STOCK_COLUMNS].apply(pd.to_numeric, errors="coerce")
+    valid_products = bool(
         not products.empty
         and (products[CODE] != "").all()
         and (products["Producto"] != "").all()
         and products[CODE].is_unique
-        and (products[OPTIMAL_STOCK] > products[MINIMUM_STOCK]).all()
+        and products["Producto"].str.lower().is_unique
+        and stocks.notna().all().all()
+        and (stocks >= 0).all().all()
+        and (stocks % 1 == 0).all().all()
+        and (stocks[OPTIMAL_STOCK] > stocks[MINIMUM_STOCK]).all()
     )
+    if valid_products:
+        products[STOCK_COLUMNS] = stocks.astype(int)
 
 if not valid_products:
     st.warning(
-        "Complete el catálogo: códigos y nombres únicos, "
-        "y stock óptimo mayor que el mínimo."
+        "Complete el catálogo: códigos y nombres sin repetir, stocks enteros "
+        "sin celdas vacías y stock óptimo mayor que el mínimo."
     )
 else:
     if not is_demo and st.button("Guardar catálogo en SQLite"):
@@ -243,80 +259,96 @@ else:
         )
 
     product_names = products["Producto"].tolist()
+    product_codes = products[CODE].tolist()
     day_count = int(period_days)
-    demo_data = datos_demo() if is_demo else None
-    initial_sales = (
-        demo_data[5]
-        if is_demo and day_count == 5 and len(products) == 3
-        else None
-    )
-    initial_restocks = demo_data[6] if initial_sales is not None else None
 
-    signature = (
-        f"{mode}_{len(products)}_{day_count}_"
-        + "_".join(products[CODE].astype(str))
-    )
-    sales_key = f"sales_{signature}"
-    restocks_key = f"restocks_{signature}"
-    if sales_key not in st.session_state:
-        st.session_state[sales_key] = movement_frame(
-            product_names, day_count, initial_sales
-        )
-        st.session_state[restocks_key] = movement_frame(
-            product_names, day_count, initial_restocks
-        )
+    # Lo ingresado se recuerda por código de producto, para no perderlo al
+    # agregar o renombrar productos, o al cambiar los días del período.
+    memory_key = f"movements_{mode}"
+    if memory_key not in st.session_state:
+        if is_demo:
+            demo_codes, *_, demo_sales, demo_restocks, _ = datos_demo()
+            st.session_state[memory_key] = {
+                "sales": dict(zip(demo_codes, demo_sales)),
+                "restocks": dict(zip(demo_codes, demo_restocks)),
+            }
+        else:
+            st.session_state[memory_key] = {"sales": {}, "restocks": {}}
+    memory = st.session_state[memory_key]
 
-    st.session_state[sales_key]["Producto"] = product_names
-    st.session_state[restocks_key]["Producto"] = product_names
+    signature = hashlib.sha1(
+        repr((mode, day_count, tuple(product_codes))).encode("utf-8")
+    ).hexdigest()[:12]
+    base_keys = {kind: f"{kind}_base_{mode}" for kind in ("sales", "restocks")}
+    if st.session_state.get(f"signature_{mode}") != signature:
+        st.session_state[f"signature_{mode}"] = signature
+        for kind, base_key in base_keys.items():
+            st.session_state[base_key] = movement_frame(
+                product_names,
+                ajustar_movimientos(memory[kind], product_codes, day_count),
+            )
+    for base_key in base_keys.values():
+        st.session_state[base_key]["Producto"] = product_names
 
+    day_columns = {
+        "Producto": st.column_config.TextColumn(disabled=True),
+        **{
+            f"Día {day + 1}": st.column_config.NumberColumn(min_value=0, step=1)
+            for day in range(day_count)
+        },
+    }
     with tab_movements:
         st.subheader("Movimientos del período")
+        st.caption(
+            "Una celda vacía cuenta como 0. La reposición de un día se suma "
+            "antes de descontar las ventas de ese día."
+        )
         left, right = st.columns(2)
         with left:
             st.markdown("**Ventas**")
             sales = st.data_editor(
-                st.session_state[sales_key],
+                st.session_state[base_keys["sales"]],
                 key=f"sales_editor_{signature}",
                 hide_index=True,
-                column_config={
-                    "Producto": st.column_config.TextColumn(disabled=True),
-                    **{
-                        f"Día {day + 1}": st.column_config.NumberColumn(
-                            min_value=0, step=1
-                        )
-                        for day in range(day_count)
-                    },
-                },
+                column_config=day_columns,
             )
         with right:
             st.markdown("**Reposiciones recibidas**")
             restocks = st.data_editor(
-                st.session_state[restocks_key],
+                st.session_state[base_keys["restocks"]],
                 key=f"restocks_editor_{signature}",
                 hide_index=True,
-                column_config={
-                    "Producto": st.column_config.TextColumn(disabled=True),
-                    **{
-                        f"Día {day + 1}": st.column_config.NumberColumn(
-                            min_value=0, step=1
-                        )
-                        for day in range(day_count)
-                    },
-                },
+                column_config=day_columns,
             )
 
-    numeric_valid = True
-    for movements in (sales, restocks):
-        values = movements.drop(columns="Producto").fillna(0)
-        numeric_valid = (
-            numeric_valid
-            and (values >= 0).all().all()
-            and (values % 1 == 0).all().all()
-        )
+    sales_values = movement_values(sales)
+    restock_values = movement_values(restocks)
+    numeric_valid = all(
+        (values >= 0).all().all() and (values % 1 == 0).all().all()
+        for values in (sales_values, restock_values)
+    )
 
+    stock_problems = []
     if numeric_valid:
+        sales_matrix = sales_values.astype(int).values.tolist()
+        restock_matrix = restock_values.astype(int).values.tolist()
+        for index, code in enumerate(product_codes):
+            memory["sales"][code] = sales_matrix[index]
+            memory["restocks"][code] = restock_matrix[index]
+            day = primer_dia_sin_stock(
+                int(products[INITIAL_STOCK].iloc[index]),
+                sales_matrix[index],
+                restock_matrix[index],
+            )
+            if day is not None:
+                stock_problems.append(
+                    f"{code} - {product_names[index]}: el día {day} se vende "
+                    "más de lo que hay en bodega."
+                )
+
+    if numeric_valid and not stock_problems:
         summary, projection, total_sold, total_stock = compute_results(
-            products, sales, restocks, day_count, horizon
+            products, sales_matrix, restock_matrix, day_count, horizon
         )
         with tab_summary:
             metric_a, metric_b, metric_c = st.columns(3)
@@ -342,7 +374,7 @@ else:
                     ]
                 ],
                 hide_index=True,
-                use_container_width=True,
+                width="stretch",
             )
 
             alerts = summary[summary["Estado"] != "Normal"]
@@ -363,15 +395,20 @@ else:
                         st.warning(message)
 
             st.download_button(
-                "Descargar resumen CSV",
-                summary.to_csv(index=False).encode("utf-8-sig"),
-                "prismastock_resumen.csv",
-                "text/csv",
+                "Descargar resumen en Excel",
+                resumen_excel(summary, projection, day_count),
+                "prismastock_resumen.xlsx",
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
             )
 
         with tab_projection:
             st.subheader("Stock proyectado")
             st.line_chart(projection, height=360)
-            st.dataframe(projection, use_container_width=True)
+            st.dataframe(projection, width="stretch")
+    elif not numeric_valid:
+        st.warning("Los movimientos deben ser números enteros iguales o mayores que cero.")
     else:
-        st.warning("Los movimientos deben ser enteros iguales o mayores que cero.")
+        st.error(
+            "Revise los movimientos: el stock no puede quedar negativo.\n\n"
+            + "\n".join(f"- {problem}" for problem in stock_problems)
+        )

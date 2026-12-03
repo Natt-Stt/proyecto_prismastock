@@ -1,7 +1,9 @@
 import unittest
 
 from prismastock import (
+    ajustar_movimientos,
     analizar_periodo,
+    primer_dia_sin_stock,
     calcular_existencias_finales,
     clasificar_estado,
     consumo_promedio,
@@ -48,6 +50,30 @@ class PrismaStockTests(unittest.TestCase):
 
     def test_no_sales_has_no_projection_or_alert(self):
         self.assertIsNone(dias_hasta_minimo(30, 0, 20))
+
+    def test_days_to_minimum_never_negative(self):
+        # Ya bajo el mínimo: 0 días, no un número negativo.
+        self.assertEqual(dias_hasta_minimo(10, 2, 15), 0)
+
+    def test_first_day_without_stock(self):
+        # Stock 5: el día 1 vende 3 (quedan 2), el día 2 vende 4 → negativo.
+        self.assertEqual(primer_dia_sin_stock(5, [3, 4], [0, 0]), 2)
+        # La reposición del día llega antes de vender: 5 + 4 - 9 = 0, válido.
+        self.assertIsNone(primer_dia_sin_stock(5, [9], [4]))
+
+    def test_period_rejects_negative_stock(self):
+        with self.assertRaises(ValueError):
+            analizar_periodo([5], [1], [10], [[6]], [[0]], 1)
+
+    def test_movements_follow_product_codes(self):
+        anteriores = {"P01": [3, 2], "P02": [1, 1]}
+        # Producto nuevo con 0, días agregados con 0 y orden según el catálogo.
+        self.assertEqual(
+            ajustar_movimientos(anteriores, ["P02", "P03", "P01"], 3),
+            [[1, 1, 0], [0, 0, 0], [3, 2, 0]],
+        )
+        # Período más corto: se recorta.
+        self.assertEqual(ajustar_movimientos(anteriores, ["P01"], 1), [[3]])
 
     def test_analyze_period(self):
         _, _, iniciales, minimos, optimos, ventas, reposiciones, dias = datos_demo()

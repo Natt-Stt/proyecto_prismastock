@@ -30,10 +30,13 @@ def inventario_en_el_tiempo(inventario_inicial, consumo, tiempo):
 
 
 def dias_hasta_minimo(inventario, consumo, stock_minimo):
-    """Calcula t = (inventario - stock_minimo) / c."""
+    """Calcula t = (inventario - stock_minimo) / c.
+
+    Si el stock ya está en el mínimo o bajo él, devuelve 0 (no hay días negativos).
+    """
     if consumo <= 0:
         return None
-    return (inventario - stock_minimo) / consumo
+    return max((inventario - stock_minimo) / consumo, 0)
 
 
 def dias_hasta_agotarse(inventario, consumo):
@@ -51,9 +54,40 @@ def clasificar_estado(inventario, stock_minimo, dias_minimo):
     return "Normal"
 
 
+def primer_dia_sin_stock(inicial, ventas_fila, reposiciones_fila):
+    """Devuelve el primer día (desde 1) en que el stock quedaría negativo, o None.
+
+    Se asume que la reposición de un día llega antes de las ventas de ese día.
+    """
+    stock = inicial
+    for dia, (venta, reposicion) in enumerate(zip(ventas_fila, reposiciones_fila), start=1):
+        stock += reposicion - venta
+        if stock < 0:
+            return dia
+    return None
+
+
+def ajustar_movimientos(anteriores, codigos, dias):
+    """Arma la matriz productos x días a partir de lo ya ingresado por código.
+
+    Conserva los valores de los productos que siguen en el catálogo y completa
+    con 0 los productos o días nuevos; si el período se acorta, recorta.
+    """
+    return [
+        ([int(v) for v in anteriores.get(codigo, [])] + [0] * dias)[:dias]
+        for codigo in codigos
+    ]
+
+
 def analizar_periodo(iniciales, stocks_minimos, stocks_optimos,
                      ventas, reposiciones, dias):
     """Calcula todos los resultados del período, un diccionario por producto."""
+    for i in range(len(iniciales)):
+        dia = primer_dia_sin_stock(iniciales[i], ventas[i], reposiciones[i])
+        if dia is not None:
+            raise ValueError(
+                f"Las ventas del producto {i + 1} superan su stock el día {dia}."
+            )
     vendidas = sumar_filas(ventas)
     recibidas = sumar_filas(reposiciones)
     finales = calcular_existencias_finales(iniciales, vendidas, recibidas)
@@ -80,12 +114,15 @@ def analizar_periodo(iniciales, stocks_minimos, stocks_optimos,
 # PARTE 2: ENTRADA POR CONSOLA
 # ---------------------------------------------------------------------
 
-def pedir_entero(mensaje, minimo=0):
+def pedir_entero(mensaje, minimo=0, maximo=None):
     while True:
         try:
             valor = int(input(mensaje).strip())
             if valor < minimo:
                 print(f"Debe ingresar un número entero mayor o igual a {minimo}.")
+                continue
+            if maximo is not None and valor > maximo:
+                print(f"No puede ser mayor que {maximo}.")
                 continue
             return valor
         except ValueError:
@@ -108,8 +145,14 @@ def ingresar_productos():
 
     for indice in range(cantidad):
         print(f"\n--- Producto {indice + 1} de {cantidad} ---")
-        codigos.append(pedir_texto("Código (ej.: P01): ").upper())
-        nombres.append(pedir_texto("Nombre (ej.: Arroz 1kg): "))
+        codigo = pedir_texto("Código (ej.: P01): ").upper()
+        while codigo in codigos:
+            codigo = pedir_texto("Ese código ya existe. Ingrese otro: ").upper()
+        codigos.append(codigo)
+        nombre = pedir_texto("Nombre (ej.: Arroz 1kg): ")
+        while nombre.lower() in (n.lower() for n in nombres):
+            nombre = pedir_texto("Ese nombre ya existe. Ingrese otro: ")
+        nombres.append(nombre)
         iniciales.append(pedir_entero("Cantidad inicial en bodega: "))
         minimo = pedir_entero("Stock mínimo de seguridad: ")
         stocks_minimos.append(minimo)
@@ -123,18 +166,29 @@ def ingresar_productos():
     return codigos, nombres, iniciales, stocks_minimos, stocks_optimos
 
 
-def ingresar_movimientos(nombres, dias):
+def ingresar_movimientos(nombres, dias, iniciales):
+    """Pide reposiciones y ventas de cada día.
+
+    La reposición se pide primero porque llega antes de vender, y no se
+    acepta vender más de lo que hay en bodega.
+    """
     ventas = [[0] * dias for _ in nombres]
     reposiciones = [[0] * dias for _ in nombres]
+    stock = list(iniciales)
 
     print("\n=== REGISTRO DIARIO ===")
     for dia in range(dias):
         print(f"\n--- Día {dia + 1} de {dias} ---")
         for indice, nombre in enumerate(nombres):
-            ventas[indice][dia] = pedir_entero(f"{nombre} - unidades vendidas: ")
             reposiciones[indice][dia] = pedir_entero(
                 f"{nombre} - unidades recibidas: "
             )
+            stock[indice] += reposiciones[indice][dia]
+            ventas[indice][dia] = pedir_entero(
+                f"{nombre} - unidades vendidas (hay {stock[indice]}): ",
+                maximo=stock[indice],
+            )
+            stock[indice] -= ventas[indice][dia]
     return ventas, reposiciones
 
 
@@ -210,7 +264,9 @@ def procesar_periodo(codigos, nombres, iniciales, stocks_minimos,
             f"(nivel mínimo: {stocks_minimos[indice]}), "
             f"comprar {r['comprar']} unidades."
         )
-        if r["dias_minimo"] is not None:
+        if r["final"] <= stocks_minimos[indice]:
+            print("Ya está en el stock mínimo o bajo él.")
+        elif r["dias_minimo"] is not None:
             print(f"Días hasta el mínimo: {r['dias_minimo']:.2f}")
         if r["dias_agotamiento"] is not None:
             print(f"Días hasta el agotamiento: {r['dias_agotamiento']:.2f}")
@@ -266,7 +322,7 @@ def main():
     else:
         codigos, nombres, iniciales, stocks_minimos, stocks_optimos = ingresar_productos()
         dias = pedir_entero("¿Cuántos días tiene el período? ", 1)
-        ventas, reposiciones = ingresar_movimientos(nombres, dias)
+        ventas, reposiciones = ingresar_movimientos(nombres, dias, iniciales)
 
     periodo = 1
     while True:
@@ -288,7 +344,7 @@ def main():
             break
         periodo += 1
         dias = pedir_entero("Días del nuevo período: ", 1)
-        ventas, reposiciones = ingresar_movimientos(nombres, dias)
+        ventas, reposiciones = ingresar_movimientos(nombres, dias, iniciales)
 
     print("\nGracias por usar PrismaStock.")
 
