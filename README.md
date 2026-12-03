@@ -35,6 +35,9 @@ En Windows se usa `py` (en otros sistemas, `python`):
 py -m pip install -r requirements.txt
 ```
 
+Si ya lo tenías instalado, vuelve a ejecutar este comando después de actualizar con `git pull`:
+el resumen en Excel necesita `openpyxl`, y sin él la versión web no abre.
+
 ## Uso
 
 ```bash
