@@ -4,6 +4,7 @@ from copy import copy
 from datetime import date
 from io import BytesIO
 
+import pandas as pd
 from openpyxl import Workbook
 from openpyxl.chart import LineChart, Reference
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
@@ -20,6 +21,10 @@ LETRA_TITULO = 22
 ALTO_FILA = 28
 ALTO_ENCABEZADO = 50
 
+ENTERO = "#,##0"
+DOS_DECIMALES = "0.00"
+UN_DECIMAL = "0.0"
+
 ESTADOS = {
     "ALERTA CRÍTICA": ("FDE2E1", "9B1C1C"),
     "ALERTA PREVENTIVA": ("FFF1CC", "8A5A00"),
@@ -30,16 +35,16 @@ ESTADOS = {
 COLUMNAS = {
     "Código": (14, None),
     "Producto": (30, None),
-    "Inicial": (14, "#,##0"),
-    "Ventas": (14, "#,##0"),
-    "Reposiciones": (20, "#,##0"),
-    "Stock actual": (18, "#,##0"),
-    "Mínimo": (14, "#,##0"),
-    "Consumo/día": (19, "0.00"),
-    "Días al mínimo": (20, "0.0"),
-    "Días al agotamiento": (22, "0.0"),
+    "Inicial": (14, ENTERO),
+    "Ventas": (14, ENTERO),
+    "Reposiciones": (20, ENTERO),
+    "Stock actual": (18, ENTERO),
+    "Mínimo": (14, ENTERO),
+    "Consumo/día": (19, DOS_DECIMALES),
+    "Días al mínimo": (20, UN_DECIMAL),
+    "Días al agotamiento": (22, UN_DECIMAL),
     "Estado": (27, None),
-    "Comprar": (15, "#,##0"),
+    "Comprar": (15, ENTERO),
 }
 TOTALES = ("Inicial", "Ventas", "Reposiciones", "Stock actual", "Comprar")
 
@@ -81,6 +86,41 @@ def _agrandar_filas(hoja, desde_fila):
         hoja.row_dimensions[fila[0].row].height = ALTO_FILA
 
 
+def _celda_dato(celda, nombre, valor, banda):
+    """Escribe un dato del resumen con su formato; sin dato, muestra un guion."""
+    sin_dato = pd.isna(valor)
+    celda.value = "—" if sin_dato else valor
+    celda.border = BORDE
+    if banda:
+        celda.fill = banda
+    formato = COLUMNAS[nombre][1]
+    if sin_dato:
+        celda.alignment = Alignment(horizontal="center")
+    elif formato:
+        celda.number_format = formato
+        celda.alignment = Alignment(horizontal="right")
+    if nombre == "Estado" and valor in ESTADOS:
+        fondo, texto = ESTADOS[valor]
+        celda.fill = PatternFill("solid", fgColor=fondo)
+        celda.font = Font(bold=True, color=texto)
+        celda.alignment = Alignment(horizontal="center")
+
+
+def _fila_totales(hoja, columnas, primera, ultima):
+    """Fila de totales con fórmulas, para que siga cuadrando si se edita."""
+    fila_total = ultima + 1
+    hoja.cell(row=fila_total, column=1, value="Total")
+    for col, nombre in enumerate(columnas, start=1):
+        celda = hoja.cell(row=fila_total, column=col)
+        if nombre in TOTALES:
+            letra = get_column_letter(col)
+            celda.value = f"=SUM({letra}{primera}:{letra}{ultima})"
+            celda.number_format = ENTERO
+            celda.alignment = Alignment(horizontal="right")
+        celda.font = Font(bold=True, color=VERDE_OSCURO)
+        celda.border = Border(top=Side(style="medium", color=VERDE_OSCURO))
+
+
 def _hoja_resumen(hoja, resumen, dias):
     columnas = [c for c in COLUMNAS if c in resumen.columns]
     ancho = len(columnas)
@@ -97,42 +137,12 @@ def _hoja_resumen(hoja, resumen, dias):
     _encabezados(hoja, fila_enc, columnas)
 
     for i, (_, registro) in enumerate(resumen.iterrows()):
-        fila = fila_enc + 1 + i
         banda = PatternFill("solid", fgColor=VERDE_CLARO) if i % 2 else None
         for col, nombre in enumerate(columnas, start=1):
-            valor = registro[nombre]
-            formato = COLUMNAS[nombre][1]
-            sin_dato = valor is None or valor != valor  # None o NaN
-            celda = hoja.cell(row=fila, column=col, value="—" if sin_dato else valor)
-            celda.border = BORDE
-            if banda:
-                celda.fill = banda
-            if formato and not sin_dato:
-                celda.number_format = formato
-                celda.alignment = Alignment(horizontal="right")
-            elif sin_dato:
-                celda.alignment = Alignment(horizontal="center")
-            if nombre == "Estado" and valor in ESTADOS:
-                fondo, texto = ESTADOS[valor]
-                celda.fill = PatternFill("solid", fgColor=fondo)
-                celda.font = Font(bold=True, color=texto)
-                celda.alignment = Alignment(horizontal="center")
+            _celda_dato(hoja.cell(row=fila_enc + 1 + i, column=col), nombre, registro[nombre], banda)
 
-    # Fila de totales con fórmulas, para que siga cuadrando si se edita.
-    primera = fila_enc + 1
     ultima = fila_enc + len(resumen)
-    fila_total = ultima + 1
-    hoja.cell(row=fila_total, column=1, value="Total")
-    for col, nombre in enumerate(columnas, start=1):
-        celda = hoja.cell(row=fila_total, column=col)
-        if nombre in TOTALES:
-            letra = get_column_letter(col)
-            celda.value = f"=SUM({letra}{primera}:{letra}{ultima})"
-            celda.number_format = "#,##0"
-            celda.alignment = Alignment(horizontal="right")
-        celda.font = Font(bold=True, color=VERDE_OSCURO)
-        celda.border = Border(top=Side(style="medium", color=VERDE_OSCURO))
-
+    _fila_totales(hoja, columnas, fila_enc + 1, ultima)
     _agrandar_filas(hoja, fila_enc + 1)
     for col, nombre in enumerate(columnas, start=1):
         hoja.column_dimensions[get_column_letter(col)].width = COLUMNAS[nombre][0]
@@ -161,7 +171,7 @@ def _hoja_proyeccion(hoja, proyeccion):
         hoja.cell(row=fila, column=1, value=dia).border = BORDE
         for col, producto in enumerate(productos, start=2):
             celda = hoja.cell(row=fila, column=col, value=float(valores[producto]))
-            celda.number_format = "0.0"
+            celda.number_format = UN_DECIMAL
             celda.border = BORDE
         if banda:
             for col in range(1, len(productos) + 2):
